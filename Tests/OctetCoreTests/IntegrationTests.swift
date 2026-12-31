@@ -79,11 +79,13 @@ final class IntegrationTests: XCTestCase {
     }
 
     func testSystemOpenSSHConfigurationWithoutNetwork() throws {
-        let parameters = SSHSession.arguments(host: "example.invalid", socket: "/tmp/test/master", command: "true")
+        let parameters = SSHSession.arguments(host: "example.invalid")
         let output = try CommandRunner.run("/usr/bin/ssh", ["-G", "-F", "/dev/null"] + parameters, timeout: 3)
-        XCTAssertTrue(output.contains("controlmaster auto"))
-        XCTAssertTrue(output.contains("controlpath /tmp/test/master"))
-        XCTAssertTrue(output.contains("controlpersist 20"))
+        XCTAssertTrue(output.contains("controlmaster false"))
+        XCTAssertFalse(output.contains("controlpath /"))
+        XCTAssertTrue(output.contains("controlpersist no"))
+        XCTAssertTrue(output.contains("stdinnull no"))
+        XCTAssertTrue(output.contains("forkafterauthentication no"))
         XCTAssertTrue(output.contains("batchmode yes"))
     }
 

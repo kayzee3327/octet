@@ -102,9 +102,9 @@ printf '%s\n' 'D|0|0|Example|4096|65536|35' 'P|0|1234|python|4096'
 
 每次打开目标列表时，Octet 会重新读取配置，支持 `Include`、通配文件路径和同一 `Host` 后的多个别名。搜索会匹配显式填写的 `HostName` 和 `User`，实际地址、跳板和证书由系统 SSH 解析。
 
-Octet 使用独立的短路径私有控制套接字，启用 `ControlMaster=auto`、`ControlPersist=20s` 和 `BatchMode=yes`。它严格校验已知主机密钥，禁止额外的转发和 `LocalCommand`，不会修改用户 SSH 配置或在远端安装代理。
+Octet 为当前目标保持一个独立的 SSH 进程和一个非交互式 `sh -s` 会话。每次刷新都通过同一通道发送采集指令，省去反复启动远端会话的等待。各次指令在独立的 `sh -c` 中执行，标准输入接到 `/dev/null`。它启用 `BatchMode=yes`，严格校验主机密钥，禁止额外的转发和 `LocalCommand`，不会改写 SSH 配置、复用终端的控制套接字或安装远端代理。
 
-单次请求超时为 15 秒，标准输出和错误输出各限 2 MiB。上一次请求未结束时跳过下一次定时触发。失败后清空状态，继续重试。切换目标、休眠和退出会关闭上一个会话。
+建立 SSH 会话并等待 shell 就绪最多用 30 秒（其中 OpenSSH 的 `ConnectTimeout` 为 8 秒）。就绪后每次采集单独限时 15 秒，标准输出和错误输出各限 2 MiB。上一轮尚未结束时跳过定时刷新。失败时显示未知并继续重试。通道断开或超时后，下次刷新会重建会话。监测指令报错或返回格式异常时，仍沿用已就绪的会话。切换目标、休眠和退出会关闭当前会话。
 
 ### 构建与验证
 
@@ -127,7 +127,7 @@ swift run Octet --render-preview .build/previews
 ### 参考资料
 
 - 菜单栏与弹出面板采用 AppKit 系统组件。参见 [Apple 菜单栏指南](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)、[Popover 指南](https://developer.apple.com/design/human-interface-guidelines/popovers)。
-- 连接复用与配置语法参见 [OpenSSH ssh_config](https://man.openbsd.org/ssh_config)。
+- SSH 会话和连接选项参见 OpenSSH 的 [ssh](https://man.openbsd.org/ssh.1) 和 [ssh_config](https://man.openbsd.org/ssh_config.5) 手册。
 - NVIDIA 设备及计算进程查询参见 [NVIDIA System Management Interface](https://docs.nvidia.com/deploy/nvidia-smi/) 和 [MIG 设备枚举](https://docs.nvidia.com/datacenter/tesla/mig-user-guide/mig-device-names.html)。
 - Ascend 字段与映射参见 [华为 npu-smi 基本信息](https://www.hiascend.com/doc_center/source/zh/Atlas%20300I%20Duo%20Inference%20Card/Atlas%20300I%20Duo%20Inference%20Card/apn_016.html) 和 [逻辑设备编号说明](https://www.hiascend.com/en-sg/document/detail/en/mindcluster/2610/toolbox/toolboxug/toolboxug_0213.html)。
 - 昆仑芯格式以 P800 实机输出为基础，另对照了 [PaddlePaddle 的 P800 示例](https://github.com/PaddlePaddle/Paddle/issues/75481) 和 [HAMi 的 VF 示例](https://github.com/Project-HAMi/HAMi/issues/1548)。
@@ -221,9 +221,9 @@ To use the command on a specific host, select the new entry under **Servers** (�
 
 Octet rereads the config whenever you open the server list. It supports `Include`, file globs, and multiple aliases on a single `Host` line. Search uses explicit `HostName` and `User` values. The system SSH client resolves the destination, jump hosts, and certificates.
 
-Octet uses a private control socket with `ControlMaster=auto`, `ControlPersist=20s`, and `BatchMode=yes`. It requires a trusted host key and disables forwarding and `LocalCommand`. It leaves your SSH config untouched and installs no remote agent.
+Octet keeps one dedicated SSH process and a noninteractive `sh -s` session open for the selected host. Polls reuse that channel to avoid repeating session startup. Each probe runs in a separate `sh -c` with standard input connected to `/dev/null`. Octet uses `BatchMode=yes`, requires a trusted host key, and disables forwarding and `LocalCommand`. It leaves your SSH config and terminal control sockets alone and installs no remote agent.
 
-Each request times out after 15 seconds. Standard output and standard error each have a 2 MiB limit. Octet skips a scheduled poll if the previous request is still running. On failure, it clears the displayed status and retries. Switching hosts, putting the Mac to sleep, or quitting closes the current session.
+Octet allows up to 30 seconds for SSH and the remote shell to become ready, including an 8-second OpenSSH `ConnectTimeout`. Each subsequent probe has a separate 15-second timeout. Standard output and standard error each have a 2 MiB limit. Octet skips scheduled polls while a request is running. On failure it shows unknown status and retries. It opens a fresh session on the next poll after a disconnect or timeout, and keeps the session for command or parsing errors. Switching hosts, putting the Mac to sleep, or quitting closes the current session.
 
 ### Build and test
 
@@ -246,7 +246,7 @@ swift run Octet --render-preview .build/previews
 ### References
 
 - Apple’s design guidance for [the menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar) and [popovers](https://developer.apple.com/design/human-interface-guidelines/popovers).
-- OpenSSH configuration and connection sharing in [ssh_config](https://man.openbsd.org/ssh_config).
+- OpenSSH sessions and configuration in [ssh](https://man.openbsd.org/ssh.1) and [ssh_config](https://man.openbsd.org/ssh_config.5).
 - NVIDIA’s [System Management Interface](https://docs.nvidia.com/deploy/nvidia-smi/) and [MIG device enumeration](https://docs.nvidia.com/datacenter/tesla/mig-user-guide/mig-device-names.html).
 - Huawei’s [npu-smi output fields (Chinese)](https://www.hiascend.com/doc_center/source/zh/Atlas%20300I%20Duo%20Inference%20Card/Atlas%20300I%20Duo%20Inference%20Card/apn_016.html) and [logical device IDs](https://www.hiascend.com/en-sg/document/detail/en/mindcluster/2610/toolbox/toolboxug/toolboxug_0213.html).
 - Kunlunxin parsing draws on live P800 output and examples from [PaddlePaddle](https://github.com/PaddlePaddle/Paddle/issues/75481) and [HAMi](https://github.com/Project-HAMi/HAMi/issues/1548).

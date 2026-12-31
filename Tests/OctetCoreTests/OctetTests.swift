@@ -146,10 +146,11 @@ final class OctetTests: XCTestCase {
     }
 
     func testSSHFlagsTimeoutAndErrors() throws {
-        let args = SSHSession.arguments(host: "compute", socket: "/tmp/demo", command: "exit")
-        XCTAssertTrue(args.contains("BatchMode=yes") && args.contains("ControlMaster=auto"))
-        XCTAssertTrue(args.contains("ControlPersist=20s"))
-        XCTAssertEqual(Array(args.suffix(3)), ["--", "compute", "exit"])
+        let args = SSHSession.arguments(host: "compute")
+        XCTAssertTrue(args.contains("BatchMode=yes") && args.contains("ControlMaster=no"))
+        XCTAssertTrue(args.contains("StrictHostKeyChecking=yes"))
+        XCTAssertFalse(args.contains("-n"))
+        XCTAssertEqual(Array(args.suffix(3)), ["--", "compute", "sh -s"])
         XCTAssertThrowsError(try SSHSession(host: "-v", options: HostOptions(), custom: []))
         XCTAssertThrowsError(try CommandRunner.run("/bin/sleep", ["3"], timeout: 0.05))
         XCTAssertThrowsError(try CommandRunner.run("/bin/sh", ["-c", "echo err >&2; exit 2"], timeout: 1)) {
