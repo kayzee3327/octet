@@ -6,6 +6,9 @@ struct Panel: View {
     @ObservedObject var monitor: Monitor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var solid
+    @State private var retryFeedback = false
+
+    private var refreshing: Bool { monitor.loading || (monitor.problem != nil && retryFeedback) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,6 +38,12 @@ struct Panel: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: monitor.choosing)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: monitor.snapshot != nil)
+        .task(id: retryFeedback) {
+            // Keep a manual retry visible even if SSH fails immediately.
+            guard retryFeedback else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            retryFeedback = false
+        }
     }
 
     private var topBar: some View {
@@ -63,11 +72,11 @@ struct Panel: View {
             }
             Spacer()
             Button {
-                if monitor.choosing { monitor.readConfig() } else { monitor.refresh() }
+                if monitor.choosing { monitor.readConfig() } else { refresh() }
             } label: {
                 Image(systemName: "arrow.clockwise").frame(width: 23, height: 24)
             }
-            .disabled(!monitor.choosing && monitor.loading)
+            .disabled(!monitor.choosing && refreshing)
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
             .keyboardShortcut("r")
@@ -84,14 +93,16 @@ struct Panel: View {
                 Text(verbatim: "~/.ssh/config")
                 Text("·")
                 Text("\(monitor.hosts.count) 个目标")
-            } else if let date = monitor.updated, monitor.problem == nil {
-                Image(systemName: "clock")
-                Text("更新于 \(date.formatted(date: .omitted, time: .standard))").monospacedDigit()
+            } else if let date = monitor.lastAttempt {
+                let failed = monitor.problem != nil
+                Image(systemName: failed ? "arrow.triangle.2.circlepath" : "clock")
+                Text("\(failed ? "上次失败" : "更新于") \(date.formatted(date: .omitted, time: .standard))")
+                    .monospacedDigit()
                 Text("·")
-                Text("每 5 秒")
+                Text(failed ? "每 5 秒自动重试" : "每 5 秒")
             } else {
                 Image(systemName: "arrow.triangle.2.circlepath")
-                Text(monitor.problem == nil ? "正在获取设备状态" : "每 5 秒自动重试")
+                Text("正在获取设备状态")
             }
             Spacer()
             Menu {
@@ -113,6 +124,11 @@ struct Panel: View {
         .frame(height: 39)
     }
 
+    private func refresh() {
+        if monitor.problem != nil { retryFeedback = true }
+        monitor.refresh()
+    }
+
     private var connectionState: some View {
         VStack(spacing: 11) {
             if let message = monitor.problem {
@@ -122,13 +138,46 @@ struct Panel: View {
                     .multilineTextAlignment(.center).textSelection(.enabled).lineLimit(9)
                 HStack {
                     Button("监测设置…") { monitor.settings() }
-                    Button("重试") { monitor.refresh() }.disabled(monitor.loading)
+                    RetryButton(loading: refreshing, action: refresh)
                 }.padding(.top, 4)
             } else {
                 ProgressView().controlSize(.small)
                 Text("正在连接服务器…").foregroundStyle(.secondary)
             }
         }.padding(24)
+    }
+}
+
+private struct RetryButton: View {
+    let loading: Bool
+    let action: () -> Void
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.clockwise")
+                    .rotationEffect(.degrees(hovered && !reduceMotion ? 45 : 0))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovered)
+                Text("重试")
+            }
+            .frame(minWidth: 64)
+            .opacity(loading ? 0 : 1)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(loading)
+        .overlay {
+            if loading {
+                HStack(spacing: 5) {
+                    ProgressView().controlSize(.mini)
+                    Text("重试中")
+                }
+                .accessibilityHidden(true)
+            }
+        }
+        .onHover { hovered = $0 }
+        .accessibilityLabel(loading ? "正在重试" : "重试")
     }
 }
 

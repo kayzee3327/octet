@@ -33,7 +33,7 @@ final class Monitor: ObservableObject {
     @Published private(set) var target: String?
     @Published private(set) var snapshot: Snapshot?
     @Published private(set) var problem: String?
-    @Published private(set) var updated: Date?
+    @Published private(set) var lastAttempt: Date?
     @Published private(set) var loading = false
     @Published var choosing = true
     @Published var query = ""
@@ -93,6 +93,7 @@ final class Monitor: ObservableObject {
                                      custom: preferences.probes)
         } catch {
             problem = error.localizedDescription
+            lastAttempt = Date()
             redraw()
             return
         }
@@ -123,7 +124,6 @@ final class Monitor: ObservableObject {
                     } else { history[card.id] = nil }
                 }
                 problem = nil
-                updated = Date()
                 snapshot = data
             } catch {
                 guard session === active else { return }
@@ -131,6 +131,7 @@ final class Monitor: ObservableObject {
                 history = [:]
                 problem = error.localizedDescription
             }
+            lastAttempt = Date()
             loading = false
             redraw()
         }
@@ -146,7 +147,7 @@ final class Monitor: ObservableObject {
         loading = false
         snapshot = nil
         history = [:]
-        updated = nil
+        lastAttempt = nil
         problem = nil
         redraw()
     }
@@ -175,6 +176,13 @@ final class Monitor: ObservableObject {
     }
 
     #if DEBUG
+    func previewFailure(loading: Bool) {
+        snapshot = nil
+        problem = "SSH 认证失败。请在终端确认密钥或 ssh-agent 可用于免交互登录。"
+        lastAttempt = Date()
+        self.loading = loading
+    }
+
     func preview(_ data: Snapshot) {
         preferences = Preferences(probes: [CustomProbe(name: "AMD", command: "rocm-smi", executable: "rocm-smi")])
         hosts = (1...12).map {
@@ -183,7 +191,7 @@ final class Monitor: ObservableObject {
         target = "compute-01"
         snapshot = data
         choosing = false
-        updated = Date()
+        lastAttempt = Date()
         for card in data.cards {
             let value = card.utilization ?? 0
             history[card.id] = (0..<24).map { i in

@@ -58,6 +58,11 @@ func renderPreview(to directory: String) {
             .frame(width: Panel.size.width, height: 420).background(Color(nsColor: .windowBackgroundColor)), "details")
         try capture(PreferencesView(monitor: monitor) {}, "settings")
         try capture(PreferencesView(monitor: monitor, tab: 1) {}, "custom")
+        monitor.previewFailure(loading: false)
+        try capture(Panel(monitor: monitor), "retry")
+        monitor.previewFailure(loading: true)
+        try capture(Panel(monitor: monitor), "retrying")
+        try capture(Panel(monitor: monitor), "retrying-dark", mode: .darkAqua)
         monitor.choosing = true
         try capture(Panel(monitor: monitor), "picker")
         exit(0)
