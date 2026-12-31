@@ -3,12 +3,35 @@ import SwiftUI
 import OctetCore
 
 extension Occupancy {
-    var tint: Color {
+    var tint: Color { Color(nsColor: statusColor) }
+
+    fileprivate var statusColor: NSColor {
         switch self {
-        case .idle: return Color(nsColor: .systemGreen)
-        case .busy: return Color(nsColor: .systemRed)
-        case .unknown: return Color(nsColor: .systemGray)
+        case .idle: return .systemGreen
+        case .busy: return .systemRed
+        case .unknown: return .systemGray
         }
+    }
+}
+
+enum StatusIcon {
+    static let buttonWidth: CGFloat = 24
+
+    static func image(for states: [Occupancy]) -> NSImage {
+        let diameter: CGFloat = 3.5
+        let pitch = diameter + 2
+        let size = NSSize(width: 3 * pitch + diameter, height: pitch + diameter)
+        let image = NSImage(size: size, flipped: true) { _ in
+            for (index, state) in states.prefix(8).enumerated() {
+                let rect = NSRect(x: CGFloat(index % 4) * pitch, y: CGFloat(index / 4) * pitch,
+                                  width: diameter, height: diameter)
+                state.statusColor.setFill()
+                NSBezierPath(ovalIn: rect).fill()
+            }
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 }
 
@@ -28,10 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         #endif
         installMenus()
-        status = NSStatusBar.system.statusItem(withLength: 36)
+        status = NSStatusBar.system.statusItem(withLength: StatusIcon.buttonWidth)
         status.button?.target = self
         status.button?.action = #selector(toggle)
         status.button?.imagePosition = .imageOnly
+        status.button?.imageScaling = .scaleNone
         monitor.redraw = { [weak self] in self?.redraw() }
         monitor.settings = { [weak self] in self?.showSettings() }
         panel.behavior = .transient
@@ -60,23 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func redraw() {
         let cards = monitor.snapshot?.slots ?? Array<Card?>(repeating: nil, count: 8)
-        let icon = NSImage(size: NSSize(width: 28, height: 16), flipped: true) { _ in
-            for (index, card) in cards.enumerated() {
-                let rect = NSRect(x: 1 + 7 * (index % 4), y: 2 + 7 * (index / 4), width: 5, height: 5)
-                let dot = NSBezierPath(ovalIn: rect)
-                switch card?.state ?? .unknown {
-                case .idle: NSColor(srgbRed: 0.16, green: 0.79, blue: 0.34, alpha: 1).setFill()
-                case .busy: NSColor(srgbRed: 1, green: 0.24, blue: 0.21, alpha: 1).setFill()
-                case .unknown: NSColor(srgbRed: 0.58, green: 0.58, blue: 0.61, alpha: 1).setFill()
-                }
-                dot.fill()
-                NSColor.black.withAlphaComponent(0.18).setStroke()
-                dot.lineWidth = 0.5
-                dot.stroke()
-            }
-            return true
-        }
-        icon.isTemplate = false
+        let icon = StatusIcon.image(for: cards.map { $0?.state ?? .unknown })
         let title = monitor.target.map { "Octet · \($0)" } ?? "Octet · 选择 SSH 目标"
         let detail = cards.compactMap { $0.map { "\($0.id) \($0.state.rawValue)" } }.joined(separator: "   ")
         let label = detail.isEmpty ? title : title + "\n" + detail

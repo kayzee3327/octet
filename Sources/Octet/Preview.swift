@@ -43,6 +43,17 @@ func renderPreview(to directory: String) {
         }
         try capture(Panel(monitor: monitor), "light")
         try capture(Panel(monitor: monitor), "dark", mode: .darkAqua)
+        let iconRow = HStack(spacing: 12) {
+            Image(nsImage: StatusIcon.image(for: Array(repeating: .unknown, count: 8)))
+            Image(nsImage: StatusIcon.image(for: Array(repeating: .idle, count: 8)))
+            Image(nsImage: StatusIcon.image(for: [.busy, .idle, .idle, .unknown, .busy, .busy, .idle, .idle]))
+            Image(systemName: "battery.75")
+            Image(systemName: "wifi")
+        }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 12).frame(height: 26)
+        try capture(VStack(spacing: 0) {
+            iconRow.foregroundStyle(.black).background(Color(white: 0.94)).environment(\.colorScheme, .light)
+            iconRow.foregroundStyle(.white).background(Color(white: 0.14)).environment(\.colorScheme, .dark)
+        }, "status")
         try capture(Dashboard(sample: sample, history: monitor.history, expanded: 0)
             .frame(width: Panel.size.width, height: 420).background(Color(nsColor: .windowBackgroundColor)), "details")
         try capture(PreferencesView(monitor: monitor) {}, "settings")
