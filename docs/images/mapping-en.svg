@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 222" width="920" height="222" role="img" aria-labelledby="title desc">
+  <title id="title">Two logical devices on one physical card</title>
+  <desc id="desc">Devices 0 and 1 use 43 and 29 GiB. Card 0 uses 72 GiB in total and averages 70% compute utilization. The menu bar shows cards 0, 3 and 6 as busy.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", sans-serif; font-size: 16px; font-variant-numeric: tabular-nums; fill: #192739 }
+    .canvas { fill: #f4f7fc }
+    .label { fill: #50647d; font-size: 15px }
+    .heading { font-weight: 600; font-size: 17px }
+    .result { font-size: 23px; font-weight: 600 }
+    .track { stroke: #dae3f1 }
+    .bar { stroke: #2479e7 }
+    .wire { stroke: #93a6bf; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+    .idle { fill: #28b759 }
+    .busy { fill: #f4413b }
+    .focus { stroke: #f4413b; fill: none; stroke-width: 1.5 }
+    @media (prefers-color-scheme: dark) {
+      .canvas { fill: #191f2c }
+      text { fill: #f3f6fc }
+      .label { fill: #bcc9df }
+      .wire { stroke: #768ba8 }
+      .track { stroke: #384457 }
+      .bar { stroke: #4697ff }
+      .idle { fill: #35d365 }
+      .busy { fill: #ff5651 }
+      .focus { stroke: #ff5651 }
+    }
+  </style>
+  <rect class="canvas" width="920" height="222" rx="18"/>
+  <g transform="translate(38 0)">
+    <text class="heading" y="53">Device 0</text>
+    <text y="82">43 / 64 GiB</text>
+    <text class="label" x="209" y="53" text-anchor="end">Compute 82%</text>
+    <text class="heading" y="139">Device 1</text>
+    <text y="168">29 / 64 GiB</text>
+    <text class="label" x="209" y="139" text-anchor="end">Compute 58%</text>
+    <g stroke-width="6" stroke-linecap="round">
+      <path class="track" d="M3 99h203 M3 185h203"/>
+      <path class="bar" d="M3 99h136 M3 185h92"/>
+    </g>
+  </g>
+  <path class="wire" d="M273 70h18q11 0 11 11v20q0 11 11 11h30m-70 43h18q11 0 11-11v-21q0-11 11-11m23-7 7 7-7 7"/>
+  <g transform="translate(370 0)">
+    <circle class="busy" cx="6" cy="61" r="6"/>
+    <text class="heading" x="22" y="67">Physical card 0</text>
+    <text class="result" y="104">72 / 128 GiB</text>
+    <g stroke-width="6" stroke-linecap="round">
+      <path class="track" d="M3 122h180"/>
+      <path class="bar" d="M3 122h101"/>
+    </g>
+    <text class="label" y="158">Avg. utilization</text>
+    <text class="heading" x="187" y="158" text-anchor="end">70%</text>
+  </g>
+  <path class="wire" d="M584 112h22q11 0 11-11V82q0-11 11-11h26m-7-7 7 7-7 7"/>
+  <g transform="translate(689 71)" text-anchor="middle">
+    <circle class="focus" r="16"/>
+    <circle class="busy" r="11"/><circle class="idle" cx="55" r="11"/><circle class="idle" cx="110" r="11"/><circle class="busy" cx="165" r="11"/>
+    <circle class="idle" cy="65" r="11"/><circle class="idle" cx="55" cy="65" r="11"/><circle class="busy" cx="110" cy="65" r="11"/><circle class="idle" cx="165" cy="65" r="11"/>
+    <text class="label" y="37">0</text><text class="label" x="55" y="37">1</text><text class="label" x="110" y="37">2</text><text class="label" x="165" y="37">3</text>
+    <text class="label" y="99">4</text><text class="label" x="55" y="99">5</text><text class="label" x="110" y="99">6</text><text class="label" x="165" y="99">7</text>
+  </g>
+</svg>
