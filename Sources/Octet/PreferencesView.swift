@@ -129,7 +129,7 @@ struct PreferencesView: View {
                 }
             }
         } footer: {
-            Text("指令由远端 sh 每 5 秒执行一次。只使用可信的只读指令，不要写入密钥。自动检测程序留空时，需在「服务器」中指定此架构。")
+            Text("每 5 秒尝试通过远端 sh 采集，上一轮未结束时跳过。只使用可信的只读指令，不要写入密钥。自动检测程序留空时，需在「服务器」中指定此架构。")
         }
         Section("标准输出格式") {
             VStack(alignment: .leading, spacing: 4) {

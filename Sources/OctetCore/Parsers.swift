@@ -35,7 +35,7 @@ enum Parsers {
         }
 
         var devices = [String: Device]()
-        var current: (board: Int, name: String, healthy: Bool)?
+        var current: (board: Int, name: String, health: Device.Health)?
         let processTable = output.localizedCaseInsensitiveContains("Process id")
         var inJobs = false
         for line in output.lines where line.trimmed.hasPrefix("|") {
@@ -48,8 +48,9 @@ enum Parsers {
                 devices["\(first).\(ids[1])"]?.jobs.append(Job(pid, f[2], f[3].number))
                 continue
             }
-            if ids.count >= 2, ["OK", "WARNING", "ALARM", "CRITICAL", "UNKNOWN"].contains(f[1].uppercased()) {
-                current = (first, ids.dropFirst().joined(separator: " "), f[1].uppercased() == "OK")
+            // A dropped NPU may report only the board ID and health, with a blank model.
+            if let health = Device.Health(rawValue: f[1].uppercased()) {
+                current = (first, ids.dropFirst().joined(separator: " "), health)
                 continue
             }
             guard let board = current else { continue }
@@ -61,11 +62,13 @@ enum Parsers {
             // HBM, when available, is the last pair. The earlier pair is host memory.
             let memory = data.groups(#"(\d+)\s*/\s*(\d+)\s*$"#)
             let total = memory?[1].number
-            let valid = (total ?? 0) > 0
+            // A failed chip can return placeholder zeros, even for utilization.
+            let readable = board.health != .critical && board.health != .unknown
+            let valid = readable && (total ?? 0) > 0
             devices[key] = Device(id: logic[key] ?? fallback, physical: board.board, name: board.name,
                                   used: valid ? memory?[0].number : nil, total: valid ? total : nil,
-                                  utilization: metrics.first?.percent, processesVisible: processTable,
-                                  healthy: board.healthy)
+                                  utilization: readable ? metrics.first?.percent : nil,
+                                  processesVisible: readable && processTable, health: board.health)
         }
         return Array(devices.values)
     }

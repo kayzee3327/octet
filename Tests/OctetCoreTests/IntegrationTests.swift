@@ -64,6 +64,50 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(result.cards.first?.devices.first?.jobs.first?.memory, 43)
     }
 
+    func testAscendMissingModelOnCriticalCardAndRecovery() throws {
+        var probe = Probe(options: HostOptions(), custom: [])
+        // A dropped 910C still has physical and logical IDs but both names are blank.
+        let fixture = #"""
+        for card in 0 1 2 3 4 5 6 7; do
+            for chip in 0 1; do
+                d=$((card*2 + chip))
+                name=Ascend910
+                if [ "$card" = "$failed_card" ]; then name=; fi
+                if [ "$2" = -m ]; then
+                    echo "$card $chip $d $d $name"
+                elif [ -z "$name" ]; then
+                    echo "| $card      | Critical | 0.0  0  0 / 0 |"
+                    echo "| $chip $d   | 0000:89:00.0 | 0  0 / 0  0 / 0 |"
+                else
+                    echo "| $card $name | OK | 164.0  43  0 / 0 |"
+                    echo "| $chip $d | 0000:9D:00.0 | 0  0 / 0  3171 / 65536 |"
+                fi
+            done
+        done
+        if [ "$2" != -m ]; then
+            echo '| NPU Chip | Process id | Process name | Process memory(MB) |'
+            echo '| 6 1 | 321 | worker | 1024 |'
+        fi
+        """#
+        let sample = try simulate(["npu-smi": "failed_card=5\n" + fixture], using: &probe)
+        XCTAssertEqual(sample.cards.count, 8)
+        XCTAssertEqual(sample.slots.map { $0?.state }, [.idle, .idle, .idle, .idle, .idle, .unknown, .busy, .idle])
+        let failed = try XCTUnwrap(sample.slots[5])
+        XCTAssertEqual(failed.devices.map(\.id), ["10", "11"])
+        XCTAssertEqual(failed.devices.map(\.health), [.critical, .critical])
+        XCTAssertNil(failed.used)
+        XCTAssertNil(failed.total)
+        XCTAssertNil(failed.utilization)
+        XCTAssertFalse(failed.devices.contains(where: \.processesVisible))
+        XCTAssertEqual(sample.slots[6]?.devices.last?.jobs.first?.pid, 321)
+
+        // The cached topology must not keep a recovered card gray.
+        let next = try simulate(["npu-smi": "failed_card=\n" + fixture], using: &probe)
+        XCTAssertEqual(next.slots[5]?.state, .idle)
+        XCTAssertEqual(next.slots[5]?.total, 131072)
+        XCTAssertEqual(next.slots[6]?.state, .busy)
+    }
+
     func testOptInDetectionAndUnavailableMetrics() throws {
         let probe = CustomProbe(name: "Other", command: "my-smi list", executable: "my-smi")
         var auto = Probe(options: HostOptions(), custom: [probe])

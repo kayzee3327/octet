@@ -34,6 +34,7 @@ final class Monitor: ObservableObject {
     @Published private(set) var snapshot: Snapshot?
     @Published private(set) var problem: String?
     @Published private(set) var lastAttempt: Date?
+    @Published private(set) var lastDuration: TimeInterval?
     @Published private(set) var loading = false
     @Published var choosing = true
     @Published var query = ""
@@ -112,6 +113,8 @@ final class Monitor: ObservableObject {
     func refresh() {
         guard !loading, let target else { return }
         guard let active = session else { start(); return }
+        // Include SSH startup when needed, without counting the wait between polls.
+        let started = ProcessInfo.processInfo.systemUptime
         loading = true
         Task {
             do {
@@ -125,11 +128,13 @@ final class Monitor: ObservableObject {
                 }
                 problem = nil
                 snapshot = data
+                lastDuration = ProcessInfo.processInfo.systemUptime - started
             } catch {
                 guard session === active else { return }
                 snapshot = nil
                 history = [:]
                 problem = error.localizedDescription
+                lastDuration = nil
             }
             lastAttempt = Date()
             loading = false
@@ -148,6 +153,7 @@ final class Monitor: ObservableObject {
         snapshot = nil
         history = [:]
         lastAttempt = nil
+        lastDuration = nil
         problem = nil
         redraw()
     }
@@ -180,18 +186,22 @@ final class Monitor: ObservableObject {
         snapshot = nil
         problem = "SSH 认证失败。请在终端确认密钥或 ssh-agent 可用于免交互登录。"
         lastAttempt = Date()
+        lastDuration = nil
         self.loading = loading
     }
 
-    func preview(_ data: Snapshot) {
+    func preview(_ data: Snapshot, duration: TimeInterval = 0.3, loading: Bool = false) {
         preferences = Preferences(probes: [CustomProbe(name: "AMD", command: "rocm-smi", executable: "rocm-smi")])
         hosts = (1...12).map {
             SSHHost(alias: String(format: "compute-%02d", $0), address: "node-\($0).example.org", user: "dev")
         }
         target = "compute-01"
         snapshot = data
+        problem = nil
         choosing = false
         lastAttempt = Date()
+        lastDuration = duration
+        self.loading = loading
         for card in data.cards {
             let value = card.utilization ?? 0
             history[card.id] = (0..<24).map { i in

@@ -6,6 +6,8 @@ import os
 public final class SSHSession: @unchecked Sendable {
     private static let lane = DispatchQueue(label: "app.octet.ssh", qos: .utility)
     private static let log = Logger(subsystem: "app.octet.monitor", category: "SSH")
+    // npu-smi can take over 30 seconds to return the other cards after a device drops.
+    private static let sampleTimeout: TimeInterval = 45
     private let launch: () throws -> CommandRunner
     private var shell: CommandRunner?
     private var probe: Probe
@@ -65,7 +67,9 @@ public final class SSHSession: @unchecked Sendable {
                 Self.log.notice("SSH shell ready in \(ms) ms")
             }
             ready = true
-            reply = try active.exchange(command, timeout: 15) { self.isClosed }
+            reply = try active.exchange(command, timeout: Self.sampleTimeout,
+                timeoutMessage: "SSH 已连接，但采集设备状态超过 \(Int(Self.sampleTimeout)) 秒。请检查远端监测指令和设备状态。"
+            ) { self.isClosed }
         } catch {
             // Never reuse a stream with a partial request or a late response.
             shell = nil

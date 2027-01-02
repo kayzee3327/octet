@@ -2,6 +2,10 @@ import AppKit
 import SwiftUI
 import OctetCore
 
+extension Card {
+    var statusLabel: String { hasHealthIssue ? "设备异常" : state.rawValue }
+}
+
 extension Occupancy {
     var tint: Color { Color(nsColor: statusColor) }
 
@@ -86,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let cards = monitor.snapshot?.slots ?? Array<Card?>(repeating: nil, count: 8)
         let icon = StatusIcon.image(for: cards.map { $0?.state ?? .unknown })
         let title = monitor.target.map { "Octet · \($0)" } ?? "Octet · 选择 SSH 目标"
-        let detail = cards.compactMap { $0.map { "\($0.id) \($0.state.rawValue)" } }.joined(separator: "   ")
+        let detail = cards.compactMap { $0.map { "\($0.id) \($0.statusLabel)" } }.joined(separator: "   ")
         let label = detail.isEmpty ? title : title + "\n" + detail
         status.button?.image = icon
         status.button?.toolTip = label

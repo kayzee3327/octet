@@ -23,7 +23,7 @@ P800 overview in light mode and 910C process details in dark mode, both using sa
 
 ### 开始使用
 
-Octet 是一款用 SwiftUI 和 AppKit 编写的原生菜单栏应用，支持 macOS 13 及以上版本。它通过系统自带的 OpenSSH 复用连接，每 5 秒采集一次，每次只监控一台服务器。远端只需 POSIX `sh` 和已有的厂商管理工具。
+Octet 是一款用 SwiftUI 和 AppKit 编写的原生菜单栏应用，支持 macOS 13 及以上版本。它通过系统自带的 OpenSSH 复用连接，每次只监控一台服务器。每 5 秒尝试采集一次，上一轮未结束时跳过。远端只需 POSIX `sh` 和已有的厂商管理工具。
 
 1. 如果刚克隆仓库，请先[从源码构建](#构建与验证)。打开 `Octet.app`，在**菜单栏**找到两排共八个圆点。Dock 中没有图标，再次打开应用也可以唤出面板。
 2. 点击圆点，**搜索并选择服务器**。可以输入 SSH 别名、主机名或用户。首次连接前，请在终端核对主机指纹，并确认密钥或 `ssh-agent` 支持无交互登录。
@@ -34,6 +34,8 @@ Octet 是一款用 SwiftUI 和 AppKit 编写的原生菜单栏应用，支持 ma
 
 首次启动不会自动连接。下次启动会恢复仍在配置中的上次目标，主动断开后不会恢复。
 
+底栏的「更新于」记录最近一次成功解析数据的本地时间。「耗时」从发起刷新算到解析完成，包含本轮新建 SSH 会话的时间。下一轮采集时保留原时间并显示「正在采集…」。失败时显示「上次失败」和重试状态。
+
 ### 读懂状态
 
 **一个圆点对应一张物理卡。** 当卡号都在 0–7 范围内时，上排从左到右是 0–3，下排是 4–7，缺位留灰。存在更大编号时，菜单栏按物理卡号升序显示前八张，面板仍会列出全部设备。
@@ -42,9 +44,11 @@ Octet 是一款用 SwiftUI 和 AppKit 编写的原生菜单栏应用，支持 ma
 | --- | --- |
 | 🟢 空闲 | 采集成功，未发现占用信号 |
 | 🔴 占用 | 任一逻辑设备有进程、计算利用率大于零，或显存占用超过保留量估计值 |
-| ⚪ 未知（灰色） | 无对应设备、尚未连接、采集失败或状态信息不足 |
+| ⚪ 未知（灰色） | 无对应设备、尚未连接、采集失败、设备异常或状态信息不足 |
 
-即使计算利用率为零，有进程的卡仍显示红色。为减少驱动和固件开销引起的误判，Octet 取 1 GiB 和逻辑设备总显存的 5% 中较大者作为保留量估计值。该经验值可能不适用于所有固件或权限受限的容器。资源分配情况请以调度系统为准。
+昇腾卡的健康状态优先于占用情况。任一芯片报告 `Warning`、`Alarm`、`Critical` 或 `Unknown` 时，该卡显示灰色「设备异常」。即使型号为空，仍保留卡号。展开可查看各芯片的状态和可用数据。其他卡照常显示。
+
+设备健康时，即使计算利用率为零，有进程的卡仍显示红色。为减少驱动和固件开销引起的误判，Octet 取 1 GiB 和逻辑设备总显存的 5% 中较大者作为保留量估计值。该经验值可能不适用于所有固件或权限受限的容器。资源分配情况请以调度系统为准。
 
 #### 双芯卡怎么看
 
@@ -98,13 +102,14 @@ printf '%s\n' 'D|0|0|Example|4096|65536|35' 'P|0|1234|python|4096'
 | --- | --- |
 | 找不到服务器 | 检查 `~/.ssh/config` 是否有具体的 `Host` 别名，重新打开目标列表。通配符和否定模式不会单独列出。 |
 | SSH 连接失败 | 查看面板提示，并在终端用 `ssh -o BatchMode=yes` 加相同别名测试登录。 |
+| SSH 已连接但采集超时 | 在远端给监测指令计时，例如 `time npu-smi info`。如有异常卡，请检查其健康状态。 |
 | 找不到监测工具 | 非交互 shell 的 `PATH` 可能与终端不同。确认远端工具路径，或在自定义指令中使用绝对路径。 |
 
 每次打开目标列表时，Octet 会重新读取配置，支持 `Include`、通配文件路径和同一 `Host` 后的多个别名。搜索会匹配显式填写的 `HostName` 和 `User`，实际地址、跳板和证书由系统 SSH 解析。
 
 Octet 为当前目标保持一个独立的 SSH 进程和一个非交互式 `sh -s` 会话。每次刷新都通过同一通道发送采集指令，省去反复启动远端会话的等待。各次指令在独立的 `sh -c` 中执行，标准输入接到 `/dev/null`。它启用 `BatchMode=yes`，严格校验主机密钥，禁止额外的转发和 `LocalCommand`，不会改写 SSH 配置、复用终端的控制套接字或安装远端代理。
 
-建立 SSH 会话并等待 shell 就绪最多用 30 秒（其中 OpenSSH 的 `ConnectTimeout` 为 8 秒）。就绪后每次采集单独限时 15 秒，标准输出和错误输出各限 2 MiB。上一轮尚未结束时跳过定时刷新。失败时显示未知并继续重试。通道断开或超时后，下次刷新会重建会话。监测指令报错或返回格式异常时，仍沿用已就绪的会话。切换目标、休眠和退出会关闭当前会话。
+建立 SSH 会话并等待 shell 就绪最多用 30 秒（其中 OpenSSH 的 `ConnectTimeout` 为 8 秒）。就绪后每次采集单独限时 45 秒，标准输出和错误输出各限 2 MiB。上一轮尚未结束时跳过定时刷新。失败时显示未知并继续重试。通道断开或超时后，下次刷新会重建会话。监测指令报错或返回格式异常时，仍沿用已就绪的会话。切换目标、休眠和退出会关闭当前会话。
 
 ### 构建与验证
 
@@ -140,7 +145,7 @@ swift run Octet --render-preview .build/previews
 
 ### Quick start
 
-Octet is a native menu bar app for macOS 13 or later, built with SwiftUI and AppKit. It monitors one server at a time and polls every five seconds over a shared OpenSSH connection. The server only needs a POSIX `sh` shell and the vendor’s management tools.
+Octet is a native menu bar app for macOS 13 or later, built with SwiftUI and AppKit. It monitors one server at a time over a shared OpenSSH connection. Every five seconds it starts a poll unless the previous one is still running. The server only needs a POSIX `sh` shell and the vendor’s management tools.
 
 1. If you just cloned the repository, [build the app first](#build-and-test). Open `Octet.app` and look for **two rows of four dots** in the menu bar. Octet has no Dock icon. Opening the app again brings up the panel.
 2. Click the dots to **choose a server**. Search by SSH alias, hostname, or username. Before connecting for the first time, verify the host fingerprint in Terminal and check that your key or `ssh-agent` supports noninteractive login.
@@ -151,6 +156,8 @@ Octet is a native menu bar app for macOS 13 or later, built with SwiftUI and App
 
 On first launch, Octet waits for you to choose a server. On subsequent launches, it reconnects to your last server if the alias still exists in your SSH config. Disconnecting clears that selection.
 
+The footer shows the local time when Octet finished parsing the latest successful result (更新于). The elapsed time (耗时) includes SSH startup when a new connection is needed. During the next poll, the timestamp stays visible alongside the progress message (正在采集…). If the poll fails, the footer shows the failure time and retry status.
+
 ### Reading the dots
 
 **Each dot represents one physical card.** For card IDs 0–7, the top row shows cards 0–3 and the bottom row shows cards 4–7, from left to right. Missing slots stay gray. If any ID exceeds 7, the menu bar shows the first eight cards in ascending ID order. The panel lists all cards.
@@ -159,9 +166,11 @@ On first launch, Octet waits for you to choose a server. On subsequent launches,
 | --- | --- |
 | 🟢 Idle (空闲) | Octet collected enough data and found no signs of activity. |
 | 🔴 Busy (占用) | At least one logical device has a running process, reports nonzero compute utilization, or exceeds the memory threshold. |
-| ⚪ Unknown (未知, gray) | The slot is empty, the server is disconnected, the query failed, or the data is incomplete. |
+| ⚪ Unknown (未知, gray) | The slot is empty, the server is disconnected, the query failed, the device reports a health issue, or the data is incomplete. |
 
-A running process keeps a card red even at 0% compute utilization. To account for driver and firmware overhead, Octet sets the memory threshold to the greater of 1 GiB or 5% of each logical device’s total memory. Firmware differences and limited visibility inside containers can affect the result. Check your scheduler before assuming an idle card is available to reserve.
+On Ascend, health takes precedence over activity. If any chip reports `Warning`, `Alarm`, `Critical`, or `Unknown`, its card appears gray with a health warning (设备异常). Octet keeps the card ID even if the model is blank. Expand the row to see each chip’s status and available data. Other cards keep their own status.
+
+A running process keeps a healthy card red even at 0% compute utilization. To account for driver and firmware overhead, Octet sets the memory threshold to the greater of 1 GiB or 5% of each logical device’s total memory. Firmware differences and limited visibility inside containers can affect the result. Check your scheduler before assuming an idle card is available to reserve.
 
 #### How a dual-chip card appears
 
@@ -217,13 +226,14 @@ To use the command on a specific host, select the new entry under **Servers** (�
 | --- | --- |
 | A server is missing | Check for a concrete `Host` alias in `~/.ssh/config` and reopen the server list. Wildcards and negated patterns do not appear as separate entries. |
 | SSH fails to connect | Read the message in the panel, then test the same alias in Terminal with `ssh -o BatchMode=yes` followed by the alias. |
+| A query times out after SSH connects | Time the command on the server, for example with `time npu-smi info`. Check the health of any affected cards. |
 | A tool is missing | The remote noninteractive shell may have a different `PATH`. Check the executable’s location or use an absolute path in a custom command. |
 
 Octet rereads the config whenever you open the server list. It supports `Include`, file globs, and multiple aliases on a single `Host` line. Search uses explicit `HostName` and `User` values. The system SSH client resolves the destination, jump hosts, and certificates.
 
 Octet keeps one dedicated SSH process and a noninteractive `sh -s` session open for the selected host. Polls reuse that channel to avoid repeating session startup. Each probe runs in a separate `sh -c` with standard input connected to `/dev/null`. Octet uses `BatchMode=yes`, requires a trusted host key, and disables forwarding and `LocalCommand`. It leaves your SSH config and terminal control sockets alone and installs no remote agent.
 
-Octet allows up to 30 seconds for SSH and the remote shell to become ready, including an 8-second OpenSSH `ConnectTimeout`. Each subsequent probe has a separate 15-second timeout. Standard output and standard error each have a 2 MiB limit. Octet skips scheduled polls while a request is running. On failure it shows unknown status and retries. It opens a fresh session on the next poll after a disconnect or timeout, and keeps the session for command or parsing errors. Switching hosts, putting the Mac to sleep, or quitting closes the current session.
+Octet allows up to 30 seconds for SSH and the remote shell to become ready, including an 8-second OpenSSH `ConnectTimeout`. Each subsequent probe has a separate 45-second timeout. Standard output and standard error each have a 2 MiB limit. Octet skips scheduled polls while a request is running. On failure it shows unknown status and retries. It opens a fresh session on the next poll after a disconnect or timeout, and keeps the session for command or parsing errors. Switching hosts, putting the Mac to sleep, or quitting closes the current session.
 
 ### Build and test
 

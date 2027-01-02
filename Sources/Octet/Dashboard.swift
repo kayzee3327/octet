@@ -21,8 +21,8 @@ struct Dashboard: View {
     }
 
     private var model: String {
-        let names = Set(sample.cards.map(\.model))
-        return names.count == 1 ? names.first ?? sample.architecture : "\(names.count) 种设备型号"
+        let names = Set(sample.cards.map(\.model).filter { !$0.isEmpty })
+        return names.count > 1 ? "\(names.count) 种设备型号" : names.first ?? sample.architecture
     }
 
     var body: some View {
@@ -108,31 +108,23 @@ private struct CardRow: View {
         guard let used = card.used, let total = card.total, total > 0 else { return 0 }
         return min(1, CGFloat(used) / CGFloat(total))
     }
+    private var processCount: String {
+        card.processCount > 0 || card.devices.allSatisfy(\.processesVisible) ? "\(card.processCount)" : "—"
+    }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    Circle().fill(card.state.tint).frame(width: 8, height: 8).help(card.state.rawValue)
+                    Circle().fill(card.state.tint).frame(width: 8, height: 8).help(card.statusLabel)
                     Text("\(card.id)").fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.75)
                 }.frame(width: 56, alignment: .leading)
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 4) {
-                        Text(memory(card.used))
-                        Text("/ \(memory(card.total, units: true))").foregroundStyle(.secondary)
-                    }
-                    .font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8)
-                    .frame(maxWidth: 125, alignment: .leading)
-                    Capsule()
-                        .fill(.primary.opacity(0.09))
-                        .frame(width: 108, height: 4)
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(Color.accentColor.opacity(0.82))
-                                .frame(width: fraction == 0 ? 0 : max(2, fraction * 108))
-                                .animation(reduceMotion ? nil : .easeOut(duration: 0.32), value: fraction)
-                        }
+                if card.hasHealthIssue {
+                    Label(card.statusLabel, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary).frame(width: 133, alignment: .leading)
+                } else {
+                    memoryBar.frame(width: 133, alignment: .leading)
                 }
-                .frame(width: 133, alignment: .leading)
                 HStack(spacing: 5) {
                     Sparkline(values: history)
                         .frame(width: 53, height: 18).help("最近 24 次采样")
@@ -140,7 +132,7 @@ private struct CardRow: View {
                         .frame(width: 41, alignment: .trailing)
                 }.frame(width: 105, alignment: .leading)
                 Spacer()
-                Text(card.processCount > 0 || card.devices.allSatisfy(\.processesVisible) ? "\(card.processCount)" : "—")
+                Text(processCount)
                     .foregroundStyle(card.processCount > 0 ? .primary : .secondary)
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary).rotationEffect(.degrees(expanded ? 90 : 0))
@@ -155,8 +147,27 @@ private struct CardRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .accessibilityLabel("物理卡 \(card.id)，\(card.state.rawValue)，显存 \(memory(card.used, units: true))，计算利用率 \(card.utilization.map { "\($0)%" } ?? "未知")，\(card.processCount) 个进程")
+        .accessibilityLabel("物理卡 \(card.id)，\(card.statusLabel)，显存 \(memory(card.used, units: true))，计算利用率 \(card.utilization.map { "\($0)%" } ?? "未知")，进程数 \(processCount)")
         .accessibilityHint(expanded ? "收起详情" : "查看逻辑设备和进程")
+    }
+
+    private var memoryBar: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Text(memory(card.used))
+                Text("/ \(memory(card.total, units: true))").foregroundStyle(.secondary)
+            }
+            .font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(maxWidth: 125, alignment: .leading)
+            Capsule()
+                .fill(.primary.opacity(0.09))
+                .frame(width: 108, height: 4)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Color.accentColor.opacity(0.82))
+                        .frame(width: fraction == 0 ? 0 : max(2, fraction * 108))
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.32), value: fraction)
+                }
+        }
     }
 }
 
@@ -198,14 +209,15 @@ private struct CardDetails: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
             HStack {
-                Text(card.model).fontWeight(.semibold)
+                Text(card.model.isEmpty ? "型号未知" : card.model).fontWeight(.semibold)
                 Spacer()
-                Text(card.state.rawValue).foregroundStyle(.secondary)
+                Text(card.statusLabel).foregroundStyle(.secondary)
             }
             ForEach(card.devices) { device in
                 HStack(spacing: 6) {
                     Circle().fill(device.state.tint).frame(width: 5, height: 5)
                     Text("逻辑设备 \(device.id)")
+                    if !device.healthy { Text(device.health.rawValue.capitalized) }
                     Spacer()
                     Text("\(memory(device.used)) / \(memory(device.total, units: true))")
                     Text(device.utilization.map { "\($0)%" } ?? "—").frame(width: 37, alignment: .trailing)

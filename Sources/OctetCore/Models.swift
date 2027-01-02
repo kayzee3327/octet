@@ -28,6 +28,10 @@ public struct Job: Equatable {
 
 /// Memory is in MiB. Keep missing metrics distinct from actual zeroes.
 public struct Device: Equatable, Identifiable {
+    public enum Health: String {
+        case ok = "OK", warning = "WARNING", alarm = "ALARM", critical = "CRITICAL", unknown = "UNKNOWN"
+    }
+
     public let id: String
     public var physical: Int
     public var name: String
@@ -36,12 +40,13 @@ public struct Device: Equatable, Identifiable {
     public var utilization: Int?
     public var jobs: [Job] = []
     public var processesVisible = true
-    public var healthy = true
+    public var health: Health = .ok
+    public var healthy: Bool { health == .ok }
     public var instances: [String] = []
 
     public var state: Occupancy {
-        if !jobs.isEmpty || (utilization ?? 0) > 0 { return .busy }
         guard healthy else { return .unknown }
+        if !jobs.isEmpty || (utilization ?? 0) > 0 { return .busy }
         // Allow for memory reserved by the driver or firmware.
         if let used, let total, used > max(1024, total / 20) { return .busy }
         guard utilization != nil || (used != nil && total != nil && processesVisible)
@@ -54,9 +59,11 @@ public struct Device: Equatable, Identifiable {
 public struct Card: Identifiable, Equatable {
     public let id: Int
     public let devices: [Device]
-    public var model: String { devices[0].name }
+    public var model: String { devices.first { !$0.name.isEmpty }?.name ?? "" }
+    public var hasHealthIssue: Bool { devices.contains { !$0.healthy } }
     public var processCount: Int { Set(devices.flatMap(\.jobs).map(\.pid)).count }
     public var state: Occupancy {
+        if hasHealthIssue { return .unknown }
         if devices.contains(where: { $0.state == .busy }) { return .busy }
         return devices.contains(where: { $0.state == .unknown }) ? .unknown : .idle
     }

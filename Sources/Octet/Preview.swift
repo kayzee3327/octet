@@ -58,6 +58,23 @@ func renderPreview(to directory: String) {
             .frame(width: Panel.size.width, height: 420).background(Color(nsColor: .windowBackgroundColor)), "details")
         try capture(PreferencesView(monitor: monitor) {}, "settings")
         try capture(PreferencesView(monitor: monitor, tab: 1) {}, "custom")
+        var ascend = Probe(options: HostOptions(), custom: [])
+        var rows = ["__OCTET_PROVIDER__Ascend"]
+        for id in 0..<16 {
+            let card = id / 2
+            rows.append(card == 5 ? "| 5 | Critical | 0.0  0  0 / 0 |" : "| \(card) Ascend910 | OK | 164.0  43  0 / 0 |")
+            let hbm = card == 5 ? "0 / 0" : "3171 / 65536"
+            rows.append("| \(id % 2) \(id) | 0000:89:00.0 | 0  0 / 0  \(hbm) |")
+        }
+        rows += ["| NPU Chip | Process id | Process name | Process memory(MB) |", "| 6 1 | 321 | worker | 1024 |"]
+        let fault = try ascend.parse(rows.joined(separator: "\n"))
+        monitor.preview(fault, duration: 30.6)
+        try capture(Panel(monitor: monitor), "ascend-fault")
+        monitor.preview(fault, duration: 30.6, loading: true)
+        try capture(Panel(monitor: monitor), "sampling", mode: .darkAqua)
+        try capture(Dashboard(sample: fault, history: monitor.history, expanded: 5)
+            .frame(width: Panel.size.width, height: 560).background(Color(nsColor: .windowBackgroundColor)),
+            "ascend-fault-details", mode: .darkAqua)
         monitor.previewFailure(loading: false)
         try capture(Panel(monitor: monitor), "retry")
         monitor.previewFailure(loading: true)

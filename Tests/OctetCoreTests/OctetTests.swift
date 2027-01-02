@@ -65,6 +65,25 @@ final class OctetTests: XCTestCase {
         XCTAssertFalse(try probe.remoteCommand().contains("npu-smi info -m"))
     }
 
+    func testAscendOneFailedChipKeepsSiblingDataAndMarksCardUnknown() throws {
+        let output = """
+        | 5           | Critical | 0.0  0  0 / 0 |
+        | 0 10        | 0000:89:00.0 | 0  0 / 0  0 / 0 |
+        | 5 Ascend910 | OK | 164.0  43  0 / 0 |
+        | 1 11        | 0000:8B:00.0 | 40  0 / 0  3171 / 65536 |
+        | NPU Chip | Process id | Process name | Process memory(MB) |
+        | 5 1 | 123 | worker | 120 |
+        """
+        let sample = try Snapshot(architecture: "Ascend", devices: Parsers.ascend(output, topology: ""))
+        let card = try XCTUnwrap(sample.slots[5])
+        XCTAssertEqual(card.model, "Ascend910")
+        XCTAssertEqual(card.state, .unknown)
+        XCTAssertEqual(card.devices.map(\.state), [.unknown, .busy])
+        XCTAssertNil(card.utilization)
+        XCTAssertEqual(card.devices.last?.utilization, 40)
+        XCTAssertEqual(card.devices.last?.jobs.first?.pid, 123)
+    }
+
     func testP800ProcessOnIdleCoreAndL3() throws {
         let output = """
         |   0  P800 OAM           N/A   | 00000000:03:00.0 N/A |                    0 |

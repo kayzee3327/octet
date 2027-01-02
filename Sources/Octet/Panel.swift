@@ -99,7 +99,18 @@ struct Panel: View {
                 Text("\(failed ? "上次失败" : "更新于") \(date.formatted(date: .omitted, time: .standard))")
                     .monospacedDigit()
                 Text("·")
-                Text(failed ? "每 5 秒自动重试" : "每 5 秒")
+                if failed {
+                    Text(refreshing ? "正在重试…" : "等待重试")
+                } else if monitor.loading {
+                    Text("正在采集…")
+                } else if let duration = monitor.lastDuration {
+                    if duration < 0.1 {
+                        Text("耗时不足 0.1 秒")
+                    } else {
+                        Text("耗时 \(duration, format: .number.precision(.fractionLength(1))) 秒")
+                            .monospacedDigit()
+                    }
+                }
             } else {
                 Image(systemName: "arrow.triangle.2.circlepath")
                 Text("正在获取设备状态")
@@ -142,7 +153,7 @@ struct Panel: View {
                 }.padding(.top, 4)
             } else {
                 ProgressView().controlSize(.small)
-                Text("正在连接服务器…").foregroundStyle(.secondary)
+                Text("正在连接并读取设备状态…").foregroundStyle(.secondary)
             }
         }.padding(24)
     }
